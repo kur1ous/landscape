@@ -39,8 +39,8 @@ def plot_curve(curves, labels=None, ax=None, logy=False):
         if logy:
             ax.set_yscale("log")
         else:
-            top = ax.get_ylim()[1]
-            ax.set_ylim(-0.03 * top, top)  # keep a minimum at zero off the axis line
+            bottom, top = ax.get_ylim()
+            ax.set_ylim(min(bottom, -0.03 * top), top)  # keep zero minima off the axis line
         ax.margins(x=0.02)
         if labels:
             handles, legend_labels = ax.get_legend_handles_labels()

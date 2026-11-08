@@ -6,6 +6,28 @@ from matplotlib.colors import to_rgba
 from landscape import Curve, Surface, plot_curve, plot_surface, style
 
 
+@pytest.mark.parametrize("losses", [
+    [-4.0, -2.0], [-4.0, 2.0], [0.0, 0.0], [0.0, 2.0], [1.0, 2.0],
+])
+@pytest.mark.parametrize("multiple", [False, True])
+def test_curve_limits_include_every_loss(losses, multiple):
+    alphas = np.array([0.0, 1.0])
+    curve = Curve(alphas, np.array(losses), marks=())
+    curves = [Curve(alphas, np.array([1.0, 3.0]), marks=()), curve] if multiple else curve
+    ax = plot_curve(curves)
+    try:
+        bottom, top = ax.get_ylim()
+        assert bottom < top
+        for line in ax.lines:
+            assert bottom < min(line.get_ydata())
+            assert top > max(line.get_ydata())
+        if min(losses) >= 0:
+            assert bottom < 0
+        ax.figure.canvas.draw()
+    finally:
+        plt.close(ax.figure)
+
+
 @pytest.mark.parametrize("base", [1.0, 1.001, -1.004, 1000.001])
 @pytest.mark.parametrize("clip", [False, True])
 def test_surface_with_narrow_loss_range_draws_and_saves(base, clip, tmp_path):
