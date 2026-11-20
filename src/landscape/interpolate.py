@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from .directions import check_direction
+from .directions import check_direction, random_direction
 from .evaluate import Evaluator, LossFn, flatten
 
 
@@ -66,6 +66,34 @@ def along_direction(
     thetas = theta[None, :] + torch.as_tensor(alphas, dtype=d.dtype, device=ev.device)[:, None] * d[None, :]
     losses, metric = ev.evaluate(thetas)
     return Curve(alphas, losses.numpy(), metric=None if metric is None else metric.numpy())
+
+
+def along_random_directions(
+    model: nn.Module,
+    loss_fn: LossFn,
+    loader,
+    n: int,
+    seed: int = 0,
+    span: tuple[float, float] = (-1.0, 1.0),
+    steps: int = 51,
+    *,
+    metric_fn: LossFn | None = None,
+    center: Mapping[str, torch.Tensor] | None = None,
+) -> list[Curve]:
+    """Slices along filter-normalized directions seeded from seed to seed+n-1.
+
+    Read the loader once so every direction sees the same batches.
+    """
+    if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+        raise ValueError("n must be a positive integer")
+    batches = list(loader)
+    return [
+        along_direction(
+            model, loss_fn, batches, random_direction(model, seed=seed + i),
+            span=span, steps=steps, metric_fn=metric_fn, center=center,
+        )
+        for i in range(n)
+    ]
 
 
 def between_checkpoints(

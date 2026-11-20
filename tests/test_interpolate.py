@@ -5,7 +5,10 @@ import pytest
 import torch
 from torch import nn
 
-from landscape import Evaluator, along_direction, between_checkpoints, plot_curve, random_direction
+from landscape import (
+    Evaluator, along_direction, along_random_directions, between_checkpoints,
+    plot_curve, random_direction,
+)
 
 CE = nn.CrossEntropyLoss()
 
@@ -123,3 +126,29 @@ def test_checkpoint_curve_labels_both_ends():
     curve = between_checkpoints(model, CE, data(), model.state_dict(), other.state_dict(), steps=5)
     ax = plot_curve(curve)
     assert [t.get_text() for t in ax.texts] == ["start", "end"]
+
+
+@pytest.mark.parametrize("n", [1, 3])
+def test_random_direction_curves_match_seeds_and_share_generator_data(n):
+    model, loader = mlp(), data()
+    before = copy.deepcopy(model.state_dict())
+    curves = along_random_directions(model, CE, iter(loader), n, seed=7, steps=5)
+    assert len(curves) == n
+    for i, curve in enumerate(curves):
+        expected = along_direction(model, CE, loader, random_direction(model, seed=7 + i), steps=5)
+        assert curve.alphas.shape == curve.losses.shape == (5,)
+        np.testing.assert_array_equal(curve.alphas, expected.alphas)
+        np.testing.assert_array_equal(curve.losses, expected.losses)
+    assert all(m.training for m in model.modules())
+    for name, value in model.state_dict().items():
+        assert torch.equal(value, before[name]), name
+
+
+@pytest.mark.parametrize("n", [0, -1, True, 1.5])
+def test_random_direction_count_is_validated_before_loading(n):
+    def unread_loader():
+        raise AssertionError("invalid n consumed loader")
+        yield
+
+    with pytest.raises(ValueError, match="n must be a positive integer"):
+        along_random_directions(mlp(), CE, unread_loader(), n)

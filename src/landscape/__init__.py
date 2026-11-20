@@ -4,8 +4,8 @@ from .directions import (
 )
 from .evaluate import Evaluator, accuracy, subsample
 from .grid import Surface, plane_slice
-from .interpolate import Curve, along_direction, between_checkpoints
-from .plots import plot_curve, plot_surface
+from .interpolate import Curve, along_direction, along_random_directions, between_checkpoints
+from .plots import plot_curve, plot_curve_band, plot_surface
 
 __version__ = "0.1.0"
 
@@ -15,6 +15,7 @@ __all__ = [
     "Surface",
     "accuracy",
     "along_direction",
+    "along_random_directions",
     "between_checkpoints",
     "check_direction",
     "direction_between",
@@ -22,6 +23,7 @@ __all__ = [
     "orthogonalize",
     "plane_slice",
     "plot_curve",
+    "plot_curve_band",
     "plot_surface",
     "random_direction",
     "style",

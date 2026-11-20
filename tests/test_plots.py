@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from matplotlib.colors import to_rgba
 
-from landscape import Curve, Surface, plot_curve, plot_surface, style
+from landscape import Curve, Surface, plot_curve, plot_curve_band, plot_surface, style
 
 
 @pytest.mark.parametrize("losses", [
@@ -117,3 +117,55 @@ def test_curve_without_metric_keeps_one_axis():
         assert [t.get_text() for t in ax.get_legend().get_texts()] == ["loss only"]
     finally:
         plt.close(ax.figure)
+
+
+def test_curve_band_draws_mean_and_pointwise_extrema():
+    alphas = np.array([-1.0, 0.0, 1.0])
+    losses = np.array([[3.0, -2.0, 6.0], [9.0, 2.0, 4.0], [6.0, 3.0, 5.0]])
+    ax = plot_curve_band([Curve(alphas, row) for row in losses])
+    try:
+        np.testing.assert_array_equal(ax.lines[0].get_ydata(), losses.mean(axis=0))
+        band, = ax.collections
+        assert band.get_alpha() == style.BAND_ALPHA
+        np.testing.assert_allclose(band.get_facecolor()[0], to_rgba(ax.lines[0].get_color(), style.BAND_ALPHA))
+        vertices = band.get_paths()[0].vertices
+        for i, alpha in enumerate(alphas):
+            ys = vertices[vertices[:, 0] == alpha, 1]
+            assert ys.min() == losses[:, i].min()
+            assert ys.max() == losses[:, i].max()
+        assert ax.get_ylim()[0] < losses.min() < losses.max() < ax.get_ylim()[1]
+        ax.figure.canvas.draw()
+    finally:
+        plt.close(ax.figure)
+
+
+@pytest.mark.parametrize("logy", [False, True])
+def test_single_curve_band_matches_plain_curve(logy):
+    curve = Curve(np.array([-1.0, 0.0, 1.0]), np.array([4.0, 1.0, 3.0]),
+                  mark_labels=("center",), metric=np.array([0.2, 0.8, 0.3]))
+    plain, band = plot_curve(curve, logy=logy), plot_curve_band([curve], logy=logy)
+    try:
+        assert not band.collections
+        assert len(plain.figure.axes) == len(band.figure.axes) == 2
+        for expected, actual in zip(plain.figure.axes, band.figure.axes):
+            assert expected.get_ylim() == actual.get_ylim()
+            assert expected.get_yscale() == actual.get_yscale()
+            assert len(expected.lines) == len(actual.lines)
+            for a, b in zip(expected.lines, actual.lines):
+                np.testing.assert_array_equal(a.get_xydata(), b.get_xydata())
+                assert a.get_color() == b.get_color()
+        assert [t.get_text() for t in band.texts] == ["center"]
+    finally:
+        plt.close(plain.figure)
+        plt.close(band.figure)
+
+
+@pytest.mark.parametrize("curves, message", [
+    ([], "empty"),
+    ([Curve(np.array([0, 1]), np.array([1, 2])),
+      Curve(np.array([0, 2]), np.array([2, 3]))], "same alpha grid"),
+    ([Curve(np.array([0, 1]), np.array([1]))], "losses must match"),
+])
+def test_curve_band_rejects_incompatible_inputs(curves, message):
+    with pytest.raises(ValueError, match=message):
+        plot_curve_band(curves)

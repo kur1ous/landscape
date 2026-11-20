@@ -16,6 +16,7 @@ MUTED = "#69727a"
 HAIRLINE = "#d9d5ca"
 ACCENT = "#c2410c"
 SERIES = (INK, ACCENT, "#3d7a94", "#8b7330")
+BAND_ALPHA = 0.15
 
 # cividis is perceptually uniform and readable with colour-vision deficiency;
 # the ends are trimmed so the darkest and lightest shades do not fight the paper.

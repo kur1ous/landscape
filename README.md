@@ -32,6 +32,10 @@ curve = ls.between_checkpoints(model, loss_fn, loader, init_state, trained_state
 ls.plot_curve(curve).figure.savefig("path.png")
 ```
 
+For a mean loss line with a min-max band, use
+`curves = ls.along_random_directions(model, loss_fn, loader, n=5, seed=0)`
+then `ls.plot_curve_band(curves)`. Directions use consecutive seeds and shared data.
+
 ## Notes
 
 - A direction has, in every filter, the norm of the matching weight filter, so

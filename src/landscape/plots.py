@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -49,6 +51,43 @@ def plot_curve(curves, labels=None, ax=None, logy=False):
                 handles += metric_handles
                 legend_labels += metric_labels
             ax.legend(handles, legend_labels, loc="upper center")
+    return ax
+
+
+def plot_curve_band(curves, ax=None, logy=False):
+    """Mean loss and min-max band on a shared alpha grid; metrics show their mean."""
+    curves = list(curves)
+    if not curves:
+        raise ValueError("curves must not be empty")
+    first = curves[0]
+    for curve in curves:
+        if np.ndim(curve.alphas) != 1 or np.size(curve.alphas) == 0:
+            raise ValueError("curves need a nonempty one-dimensional alpha grid")
+        if not np.array_equal(curve.alphas, first.alphas):
+            raise ValueError("curves must share the same alpha grid")
+        if np.shape(curve.losses) != np.shape(first.alphas):
+            raise ValueError("curve losses must match the alpha grid")
+        if (curve.metric is None) != (first.metric is None):
+            raise ValueError("curves must all have metrics or none")
+        if curve.metric is not None and np.shape(curve.metric) != np.shape(first.alphas):
+            raise ValueError("curve metrics must match the alpha grid")
+    if len(curves) == 1:
+        return plot_curve(first, ax=ax, logy=logy)
+    losses = np.stack([curve.losses for curve in curves])
+    mean = replace(
+        first, losses=losses.mean(axis=0),
+        metric=None if first.metric is None else np.mean([c.metric for c in curves], axis=0),
+    )
+    with style.context():
+        if ax is None:
+            _, ax = plt.subplots(figsize=(4.6, 3.0))
+        band = ax.fill_between(
+            first.alphas, losses.min(axis=0), losses.max(axis=0),
+            color=style.INK, alpha=style.BAND_ALPHA, linewidth=0,
+        )
+        line_index = len(ax.lines)
+        plot_curve(mean, ax=ax, logy=logy)
+        band.set_facecolor(ax.lines[line_index].get_color())
     return ax
 
 
