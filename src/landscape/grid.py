@@ -1,5 +1,6 @@
 """Two-dimensional slices of the loss surface."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -8,6 +9,7 @@ from torch import nn
 
 from .directions import check_direction
 from .evaluate import Evaluator, LossFn, flatten
+from .interpolate import _checkpoint_weights
 
 
 @dataclass
@@ -31,12 +33,15 @@ def plane_slice(
     vectorize: bool = True,
     *,
     metric_fn: LossFn | None = None,
+    center: Mapping[str, torch.Tensor] | None = None,
 ) -> Surface:
     """Loss of theta + alpha * dx + beta * dy on a regular grid.
 
-    theta is the model's current weights. Points are evaluated `chunk` at a
-    time so the (points x n_weights) matrix never has to exist in full.
-    `chunk` must be at least 1.
+    theta is taken from the `center` state dict, or the model's current weights
+    when omitted. Only parameters are centered; buffers stay as in `model`.
+    Neither the model nor the center state dict is modified. Points are
+    evaluated `chunk` at a time so the (points x n_weights) matrix never has
+    to exist in full. `chunk` must be at least 1.
     """
     nx, ny = (steps, steps) if isinstance(steps, int) else steps
     if min(nx, ny) < 2:
@@ -45,7 +50,9 @@ def plane_slice(
         raise ValueError("chunk must be at least 1")
     check_direction(model, dx)
     check_direction(model, dy)
+    theta = None if center is None else _checkpoint_weights(model, center, "center")
     ev = Evaluator(model, loss_fn, loader, metric_fn=metric_fn)
+    theta = ev.theta0 if theta is None else theta.to(ev.theta0)
     alphas = np.linspace(*xspan, nx)
     betas = np.linspace(*yspan, ny)
     a, b = np.meshgrid(alphas, betas)  # (ny, nx)
@@ -59,7 +66,7 @@ def plane_slice(
         sl = slice(start, start + chunk)
         ca = torch.as_tensor(a[sl], dtype=vx.dtype, device=ev.device)
         cb = torch.as_tensor(b[sl], dtype=vx.dtype, device=ev.device)
-        thetas = ev.theta0[None, :] + ca[:, None] * vx[None, :] + cb[:, None] * vy[None, :]
+        thetas = theta[None, :] + ca[:, None] * vx[None, :] + cb[:, None] * vy[None, :]
         losses, values = ev.evaluate(thetas, vectorize=vectorize)
         flat[sl] = losses.numpy()
         if metric is not None:

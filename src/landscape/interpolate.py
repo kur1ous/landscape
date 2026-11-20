@@ -27,6 +27,19 @@ def _alphas(span: tuple[float, float], steps: int) -> np.ndarray:
     return np.linspace(span[0], span[1], steps)
 
 
+def _checkpoint_weights(model: nn.Module, state: Mapping[str, torch.Tensor], label: str) -> torch.Tensor:
+    params = list(model.named_parameters())
+    for name, param in params:
+        if name not in state:
+            raise ValueError(f"{label} checkpoint is missing parameter {name!r}")
+        if state[name].shape != param.shape:
+            raise ValueError(
+                f"{label} checkpoint parameter {name!r} has shape "
+                f"{tuple(state[name].shape)}; expected {tuple(param.shape)}"
+            )
+    return flatten([state[name] for name, _ in params])
+
+
 def along_direction(
     model: nn.Module,
     loss_fn: LossFn,
@@ -36,13 +49,21 @@ def along_direction(
     steps: int = 51,
     *,
     metric_fn: LossFn | None = None,
+    center: Mapping[str, torch.Tensor] | None = None,
 ) -> Curve:
-    """Loss of theta + alpha * direction, with theta the model's current weights."""
+    """Loss of theta + alpha * direction.
+
+    theta is taken from the `center` state dict, or the model's current weights
+    when omitted. Only parameters are centered; buffers stay as in `model`.
+    Neither the model nor the center state dict is modified.
+    """
     check_direction(model, direction)
+    theta = None if center is None else _checkpoint_weights(model, center, "center")
     ev = Evaluator(model, loss_fn, loader, metric_fn=metric_fn)
+    theta = ev.theta0 if theta is None else theta.to(ev.theta0)
     alphas = _alphas(span, steps)
     d = flatten(direction).to(ev.device)
-    thetas = ev.theta0[None, :] + torch.as_tensor(alphas, dtype=d.dtype)[:, None] * d[None, :]
+    thetas = theta[None, :] + torch.as_tensor(alphas, dtype=d.dtype, device=ev.device)[:, None] * d[None, :]
     losses, metric = ev.evaluate(thetas)
     return Curve(alphas, losses.numpy(), metric=None if metric is None else metric.numpy())
 
@@ -64,20 +85,10 @@ def between_checkpoints(
     stay as they are in `model`, so load the checkpoint you want them from
     before calling.
     """
-    params = list(model.named_parameters())
-    for label, state in (("start", start), ("end", end)):
-        for name, param in params:
-            if name not in state:
-                raise ValueError(f"{label} checkpoint is missing parameter {name!r}")
-            if state[name].shape != param.shape:
-                raise ValueError(
-                    f"{label} checkpoint parameter {name!r} has shape "
-                    f"{tuple(state[name].shape)}; expected {tuple(param.shape)}"
-                )
+    a = _checkpoint_weights(model, start, "start")
+    b = _checkpoint_weights(model, end, "end")
     ev = Evaluator(model, loss_fn, loader, metric_fn=metric_fn)
-    names = [n for n, _ in params]
-    a = flatten([start[n] for n in names]).to(ev.device)
-    b = flatten([end[n] for n in names]).to(ev.device)
+    a, b = a.to(ev.device), b.to(ev.device)
     alphas = torch.as_tensor(_alphas(span, steps), dtype=a.dtype)[:, None]
     thetas = (1 - alphas) * a[None, :] + alphas * b[None, :]
     losses, metric = ev.evaluate(thetas)

@@ -54,6 +54,9 @@ ls.plot_curve(curve).figure.savefig("path.png")
   `plot_curve` draws metrics as dashed lines on a separate right-hand scale.
 - Between two checkpoints only parameters are interpolated. BatchNorm running
   statistics stay whatever `model` currently holds.
+- Pass `center=state_dict` to `along_direction` or `plane_slice` to slice
+  around another checkpoint's parameters. Buffers still come from `model`;
+  the model and checkpoint are left unchanged. Directions keep their given scale.
 - `ls.direction_between(start, end, model)` normalizes checkpoint differences
   to the model's filter norms. `ls.orthogonalize(dy, dx)` removes the flat
   projection onto `dx`, then restores `dy`'s filter norms; that rescaling can
