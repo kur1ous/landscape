@@ -51,6 +51,45 @@ def test_surface_with_narrow_loss_range_draws_and_saves(base, clip, tmp_path):
         plt.close(fig)
 
 
+@pytest.mark.parametrize("base", [0.0, 2.0, -3.0])
+@pytest.mark.parametrize("clip", [None, 0.0, 1.0])
+def test_constant_surface_draws_and_saves(base, clip, tmp_path):
+    losses = np.full((3, 3), base)
+    surface = Surface(np.arange(3), np.arange(3), losses)
+    fig, ax = plt.subplots()
+    try:
+        vmax = None if clip is None else base + clip
+        assert plot_surface(surface, vmax=vmax, ax=ax) is ax
+        filled, = ax.collections
+        assert np.all(np.diff(filled.levels) > 0)
+        assert filled.levels[0] <= base < filled.levels[-1]
+        assert any(path.vertices.size for path in filled.get_paths())
+        assert not ax.texts
+        output = tmp_path / "constant-surface.png"
+        fig.savefig(output)
+        assert output.stat().st_size > 1000
+        np.testing.assert_array_equal(surface.losses, np.full((3, 3), base))
+    finally:
+        plt.close(fig)
+
+
+def test_surface_with_flat_percentile_uses_full_range():
+    losses = np.zeros((10, 10))
+    losses[-1, -1] = 2.0
+    assert np.percentile(losses, 97) == losses.min()
+    fig, ax = plt.subplots()
+    try:
+        plot_surface(Surface(np.arange(10), np.arange(10), losses), ax=ax)
+        filled, lines = ax.collections
+        assert filled.levels[0] == 0.0
+        assert filled.levels[-1] == 2.0
+        assert np.all(np.diff(filled.levels) > 0)
+        assert any(path.vertices.size for path in lines.get_paths())
+        fig.canvas.draw()
+    finally:
+        plt.close(fig)
+
+
 @pytest.mark.parametrize("logy", [False, True])
 def test_curve_metric_has_its_own_scale_and_style(logy, tmp_path):
     curve = Curve(

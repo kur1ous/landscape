@@ -110,24 +110,34 @@ def plot_surface(surface, levels=10, vmax=None, ax=None):
 
     Colour is clipped at `vmax` (default: the 97th percentile of the grid) so
     a few huge losses at the border do not flatten the basin.
+    If that percentile equals the minimum, use the full range instead.
+    Constant surfaces get a padded colour range and no contour lines.
     """
     z = surface.losses
-    vmin = float(z.min())
-    vmax = float(np.percentile(z, 97)) if vmax is None else vmax
+    zmin = vmin = float(z.min())
+    zmax = float(z.max())
+    if vmax is None:
+        vmax = float(np.percentile(z, 97))
+        if vmax == vmin:
+            vmax = zmax
+    if vmax == vmin:
+        padding = 0.05 * max(abs(vmin), 1.0)
+        vmin, vmax = vmin - padding, vmax + padding
     lv = _nice_levels(vmin, vmax, levels)
     with style.context():
         if ax is None:
             _, ax = plt.subplots(figsize=(4.6, 4.0))
         ax.contourf(surface.alphas, surface.betas, z, levels=lv, cmap=style.CMAP, extend="max")
-        line_levels = lv[1:]  # no line at the exact minimum
-        lines = ax.contour(
-            surface.alphas, surface.betas, z, levels=line_levels,
-            colors=style.INK, linewidths=0.45, alpha=0.7,
-        )
-        ax.clabel(
-            lines, fmt="%g", fontsize=6.5, inline_spacing=3,
-            colors=_label_colors(line_levels, style.CMAP, vmin, vmax),
-        )
+        if zmax > zmin:
+            line_levels = lv[1:]  # no line at the exact minimum
+            lines = ax.contour(
+                surface.alphas, surface.betas, z, levels=line_levels,
+                colors=style.INK, linewidths=0.45, alpha=0.7,
+            )
+            ax.clabel(
+                lines, fmt="%g", fontsize=6.5, inline_spacing=3,
+                colors=_label_colors(line_levels, style.CMAP, vmin, vmax),
+            )
         ax.plot(0, 0, "o", ms=5, mfc=style.ACCENT, mec=style.PAPER, mew=1.0, zorder=4)
         ax.set_xlabel("α")
         ax.set_ylabel("β")
