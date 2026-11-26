@@ -29,7 +29,11 @@ def plot_curve(curves, labels=None, ax=None, logy=False):
                     label=f"{labels[i]} metric" if labels else "metric",
                 )
             if c.marks:
-                ys = np.interp(c.marks, c.alphas, c.losses)
+                alphas, losses = c.alphas, c.losses
+                # Reversed slice spans still need ascending interpolation samples.
+                if alphas[0] > alphas[-1]:
+                    alphas, losses = alphas[::-1], losses[::-1]
+                ys = np.interp(c.marks, alphas, losses)
                 ax.plot(c.marks, ys, "o", ms=4.5, mfc=style.PAPER, mec=line.get_color(), mew=1.3, zorder=3)
                 for x, y, text in zip(c.marks, ys, c.mark_labels):
                     ax.annotate(

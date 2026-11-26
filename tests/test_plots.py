@@ -6,6 +6,30 @@ from matplotlib.colors import to_rgba
 from landscape import Curve, Surface, plot_curve, plot_curve_band, plot_surface, style
 
 
+@pytest.mark.parametrize("descending", [False, True])
+@pytest.mark.parametrize("band", [False, True])
+def test_curve_marks_follow_losses_on_reversed_spans(descending, band):
+    alphas = np.array([0.0, 0.5, 1.0])
+    losses = np.array([1.0, 2.0, 5.0])
+    if descending:
+        alphas, losses = alphas[::-1], losses[::-1]
+    curve = Curve(alphas.copy(), losses.copy(), marks=(0.0, 0.75, 1.0),
+                  mark_labels=("start", "middle", "end"))
+    ax = plot_curve_band([curve, curve]) if band else plot_curve(curve)
+    try:
+        line, markers = ax.lines
+        np.testing.assert_array_equal(line.get_xdata(), alphas)
+        np.testing.assert_array_equal(line.get_ydata(), losses)
+        np.testing.assert_array_equal(markers.get_xdata(), curve.marks)
+        np.testing.assert_allclose(markers.get_ydata(), [1.0, 3.5, 5.0])
+        assert [text.xy for text in ax.texts] == [(0.0, 1.0), (0.75, 3.5), (1.0, 5.0)]
+        np.testing.assert_array_equal(curve.alphas, alphas)
+        np.testing.assert_array_equal(curve.losses, losses)
+        ax.figure.canvas.draw()
+    finally:
+        plt.close(ax.figure)
+
+
 @pytest.mark.parametrize("losses", [
     [-4.0, -2.0], [-4.0, 2.0], [0.0, 0.0], [0.0, 2.0], [1.0, 2.0],
 ])
