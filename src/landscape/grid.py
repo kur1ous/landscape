@@ -7,6 +7,7 @@ import numpy as np
 import torch
 from torch import nn
 
+from ._progress import Progress, progress_callback
 from .directions import check_direction
 from .evaluate import Evaluator, LossFn, flatten
 from .interpolate import _checkpoint_weights
@@ -34,6 +35,7 @@ def plane_slice(
     *,
     metric_fn: LossFn | None = None,
     center: Mapping[str, torch.Tensor] | None = None,
+    progress: Progress = False,
 ) -> Surface:
     """Loss of theta + alpha * dx + beta * dy on a regular grid.
 
@@ -42,12 +44,16 @@ def plane_slice(
     Neither the model nor the center state dict is modified. Points are
     evaluated `chunk` at a time so the (points x n_weights) matrix never has
     to exist in full. `chunk` must be at least 1.
+
+    `progress(done, total)` receives completed grid points after each chunk.
+    Set `progress=True` for a rewriting stderr counter, silent outside a TTY.
     """
     nx, ny = (steps, steps) if isinstance(steps, int) else steps
     if min(nx, ny) < 2:
         raise ValueError("steps must be at least 2")
     if chunk < 1:
         raise ValueError("chunk must be at least 1")
+    report = progress_callback(progress)
     check_direction(model, dx)
     check_direction(model, dy)
     theta = None if center is None else _checkpoint_weights(model, center, "center")
@@ -71,5 +77,7 @@ def plane_slice(
         flat[sl] = losses.numpy()
         if metric is not None:
             metric[sl] = values.numpy()
+        if report is not None:
+            report(min(start + chunk, a.size), a.size)
     return Surface(alphas, betas, flat.reshape(ny, nx),
                    None if metric is None else metric.reshape(ny, nx))
