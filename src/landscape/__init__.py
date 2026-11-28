@@ -6,12 +6,14 @@ from .evaluate import Evaluator, accuracy, subsample
 from .grid import Surface, plane_slice
 from .interpolate import Curve, along_direction, along_random_directions, between_checkpoints
 from .plots import plot_curve, plot_curve_band, plot_surface
+from .radial import RadialProfile, radial_profile
 
 __version__ = "0.1.0"
 
 __all__ = [
     "Curve",
     "Evaluator",
+    "RadialProfile",
     "Surface",
     "accuracy",
     "along_direction",
@@ -26,6 +28,7 @@ __all__ = [
     "plot_curve_band",
     "plot_surface",
     "random_direction",
+    "radial_profile",
     "style",
     "subsample",
 ]
