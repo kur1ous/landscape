@@ -3,7 +3,7 @@ from .directions import (
     check_direction, direction_between, normalize_direction, orthogonalize, random_direction,
 )
 from .evaluate import Evaluator, accuracy, subsample
-from .grid import Surface, plane_slice
+from .grid import Surface, auto_chunk, plane_slice
 from .interpolate import Curve, along_direction, along_random_directions, between_checkpoints
 from .plots import plot_curve, plot_curve_band, plot_surface
 from .radial import RadialProfile, radial_profile
@@ -18,6 +18,7 @@ __all__ = [
     "accuracy",
     "along_direction",
     "along_random_directions",
+    "auto_chunk",
     "between_checkpoints",
     "check_direction",
     "direction_between",
