@@ -7,6 +7,7 @@ from .grid import Surface, auto_chunk, plane_slice
 from .interpolate import Curve, along_direction, along_random_directions, between_checkpoints
 from .plots import plot_curve, plot_curve_band, plot_surface
 from .radial import RadialProfile, radial_profile
+from .trajectory import Trajectory
 
 __version__ = "0.1.0"
 
@@ -15,6 +16,7 @@ __all__ = [
     "Evaluator",
     "RadialProfile",
     "Surface",
+    "Trajectory",
     "accuracy",
     "along_direction",
     "along_random_directions",
