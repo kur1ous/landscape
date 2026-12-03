@@ -63,3 +63,38 @@ class Trajectory:
         trajectory._snapshots = [row.astype(np.float32, copy=True) for row in weights]
         trajectory._losses = losses.tolist()
         return trajectory
+
+
+def pca_directions(
+    trajectory: Trajectory, k: int = 2,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Return (directions, singular_values, explained_ratios) around the final point.
+
+    CPU float64 directions have shape (k, n_weights) and unit flat norm;
+    singular values and ratios have shape (k,). Ratios divide squared singular
+    values by the total squared singular values of all components: this measures
+    final-centred energy, not variance about the mean. A stationary path has zero
+    ratios. Zero singular values have arbitrary orthonormal directions; repeated
+    singular values determine a subspace rather than unique directions.
+    Each direction's largest-magnitude entry is positive.
+    """
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise ValueError("k must be a positive integer")
+    weights = torch.as_tensor(trajectory.array(), dtype=torch.float64)
+    if weights.shape[0] == 0 or weights.shape[1] == 0:
+        raise ValueError("PCA requires at least one snapshot with parameters")
+    if not torch.isfinite(weights).all():
+        raise ValueError("trajectory parameters must be finite")
+    if k > min(weights.shape):
+        raise ValueError("k cannot exceed the smaller of snapshot and parameter counts")
+
+    _, singular_values, directions = torch.linalg.svd(
+        weights - weights[-1], full_matrices=False,
+    )
+    energy = singular_values.square()
+    total = energy.sum()
+    ratios = energy / total if total > 0 else torch.zeros_like(energy)
+    directions = directions[:k].clone()
+    pivots = directions.abs().argmax(dim=1, keepdim=True)
+    directions *= directions.gather(1, pivots).sign()
+    return directions, singular_values[:k], ratios[:k]

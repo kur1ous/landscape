@@ -3,7 +3,7 @@ import pytest
 import torch
 from torch import nn
 
-from landscape import Trajectory
+from landscape import Trajectory, pca_directions
 
 
 def test_snapshots_copy_parameters_and_preserve_order():
@@ -81,3 +81,82 @@ def test_load_rejects_missing_arrays_and_pickle(tmp_path):
     np.savez(path, weights=np.array([[object()]], dtype=object), losses=np.zeros(1))
     with pytest.raises(ValueError, match="allow_pickle=False"):
         Trajectory.load(path)
+
+
+def trajectory_from_rows(rows):
+    model = nn.Module()
+    trajectory = Trajectory()
+    for row in rows:
+        model.weight = nn.Parameter(torch.as_tensor(row, dtype=torch.float32).clone())
+        trajectory.record(model)
+    return trajectory
+
+
+def test_pca_recovers_known_plane_with_unit_directions_and_fixed_signs():
+    basis = torch.tensor([[1., 2., 2.], [2., 1., -2.]], dtype=torch.float64) / 3
+    coordinates = torch.tensor([[6., 0.], [-6., 0.], [0., 3.], [0., -3.], [0., 0.]],
+                               dtype=torch.float64)
+    rows = coordinates @ basis + torch.tensor([3., -5., 7.])
+    trajectory = trajectory_from_rows(rows)
+    before = trajectory.array()
+    directions, singular, ratios = pca_directions(trajectory)
+
+    assert directions.shape == (2, 3)
+    assert directions.dtype == torch.float64
+    torch.testing.assert_close(directions @ directions.T, torch.eye(2, dtype=torch.float64))
+    torch.testing.assert_close(directions.T @ directions, basis.T @ basis)
+    torch.testing.assert_close(singular, torch.tensor([72., 18.], dtype=torch.float64).sqrt())
+    torch.testing.assert_close(ratios, torch.tensor([.8, .2], dtype=torch.float64))
+    pivots = directions.abs().argmax(dim=1, keepdim=True)
+    assert (directions.gather(1, pivots) > 0).all()
+    np.testing.assert_array_equal(trajectory.array(), before)
+    torch.testing.assert_close(pca_directions(trajectory)[0], directions, rtol=0, atol=0)
+
+
+def test_pca_centres_on_final_point_and_retains_total_energy_denominator():
+    trajectory = trajectory_from_rows([[13., 20.], [10., 22.], [10., 20.]])
+    directions, singular, ratios = pca_directions(trajectory, k=1)
+    torch.testing.assert_close(directions, torch.tensor([[1., 0.]], dtype=torch.float64))
+    torch.testing.assert_close(singular, torch.tensor([3.], dtype=torch.float64))
+    torch.testing.assert_close(ratios, torch.tensor([9 / 13], dtype=torch.float64))
+
+
+@pytest.mark.parametrize("rows, k", [([[2., 3.]], 1), ([[2., 3.]] * 3, 2)])
+def test_pca_stationary_path_has_zero_energy_and_unit_directions(rows, k):
+    directions, singular, ratios = pca_directions(trajectory_from_rows(rows), k=k)
+    torch.testing.assert_close(directions @ directions.T, torch.eye(k, dtype=torch.float64))
+    assert torch.count_nonzero(singular) == 0
+    assert torch.count_nonzero(ratios) == 0
+
+
+def test_pca_handles_rank_deficient_path_and_large_finite_weights():
+    trajectory = trajectory_from_rows([[-3e38, 0.], [0., 0.], [3e38, 0.]])
+    directions, singular, ratios = pca_directions(trajectory)
+    assert torch.isfinite(singular).all()
+    assert singular[0] > torch.finfo(torch.float32).max
+    torch.testing.assert_close(directions @ directions.T, torch.eye(2, dtype=torch.float64))
+    torch.testing.assert_close(ratios, torch.tensor([1., 0.], dtype=torch.float64))
+
+
+@pytest.mark.parametrize("k", [0, -1, True, 1.5, "2", None])
+def test_pca_rejects_invalid_k(k):
+    with pytest.raises(ValueError, match="positive integer"):
+        pca_directions(trajectory_from_rows([[1., 2.], [2., 3.]]), k=k)
+
+
+@pytest.mark.parametrize("rows", [[], [[]]])
+def test_pca_rejects_empty_or_parameterless_trajectory(rows):
+    with pytest.raises(ValueError, match="snapshot with parameters"):
+        pca_directions(trajectory_from_rows(rows))
+
+
+@pytest.mark.parametrize("rows, k", [([[1., 2.]], 2), ([[1.], [2.], [3.]], 2)])
+def test_pca_rejects_too_many_components(rows, k):
+    with pytest.raises(ValueError, match="snapshot and parameter counts"):
+        pca_directions(trajectory_from_rows(rows), k=k)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_pca_rejects_nonfinite_parameters(value):
+    with pytest.raises(ValueError, match="parameters must be finite"):
+        pca_directions(trajectory_from_rows([[value], [1.]]), k=1)

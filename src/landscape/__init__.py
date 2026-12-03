@@ -7,7 +7,7 @@ from .grid import Surface, auto_chunk, plane_slice
 from .interpolate import Curve, along_direction, along_random_directions, between_checkpoints
 from .plots import plot_curve, plot_curve_band, plot_surface
 from .radial import RadialProfile, radial_profile
-from .trajectory import Trajectory
+from .trajectory import Trajectory, pca_directions
 
 __version__ = "0.1.0"
 
@@ -26,6 +26,7 @@ __all__ = [
     "direction_between",
     "normalize_direction",
     "orthogonalize",
+    "pca_directions",
     "plane_slice",
     "plot_curve",
     "plot_curve_band",
