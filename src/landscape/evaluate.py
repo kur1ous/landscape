@@ -178,6 +178,11 @@ class Evaluator:
         big models. A callback or model that vmap cannot trace falls back to the
         plain per-point loop with a warning.
         """
+        if thetas.ndim != 2:
+            raise ValueError(
+                f"thetas must have shape (points, n_weights), got {tuple(thetas.shape)}; "
+                "use loss(theta) for a single weight vector"
+            )
         thetas = thetas.to(self.device)
         if thetas.shape[1] != self.theta0.numel():
             raise ValueError(f"expected {self.theta0.numel()} weights, got {thetas.shape[1]}")

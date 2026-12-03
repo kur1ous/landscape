@@ -10,6 +10,32 @@ from landscape import Evaluator, check_direction, random_direction, subsample
 from landscape.evaluate import flatten
 
 
+@pytest.mark.parametrize("vectorize", [True, False])
+@pytest.mark.parametrize("shape", [(), (1,), (2, 1, 1)])
+def test_evaluate_rejects_nonmatrix_weights_before_calling_model(shape, vectorize):
+    model = nn.Linear(1, 1, bias=False)
+    x = torch.ones(1, 1)
+    evaluator = Evaluator(model, nn.MSELoss(), [(x, x)])
+    before = model.weight.detach().clone()
+
+    def unexpected_forward(*args):
+        pytest.fail("invalid weight shapes must be rejected before evaluation")
+
+    handle = model.register_forward_pre_hook(unexpected_forward)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with pytest.raises(ValueError, match=r"shape \(points, n_weights\).*loss\(theta\)"):
+                evaluator.evaluate(torch.ones(shape), vectorize=vectorize)
+    finally:
+        handle.remove()
+    torch.testing.assert_close(model.weight, before)
+    assert model.training
+    assert evaluator.loss(evaluator.theta0) == pytest.approx(
+        nn.MSELoss()(model(x), x).item()
+    )
+
+
 class TiedModel(nn.Module):
     def __init__(self):
         super().__init__()
