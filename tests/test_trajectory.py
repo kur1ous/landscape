@@ -3,7 +3,7 @@ import pytest
 import torch
 from torch import nn
 
-from landscape import Trajectory, pca_directions
+from landscape import Trajectory, pca_directions, project
 
 
 def test_snapshots_copy_parameters_and_preserve_order():
@@ -160,3 +160,69 @@ def test_pca_rejects_too_many_components(rows, k):
 def test_pca_rejects_nonfinite_parameters(value):
     with pytest.raises(ValueError, match="parameters must be finite"):
         pca_directions(trajectory_from_rows([[value], [1.]]), k=1)
+
+
+def test_project_reconstructs_in_plane_deltas_and_centres_final_point():
+    trajectory = trajectory_from_rows([
+        [13., 20., 30.], [10., 22., 30.], [10., 20., 31.], [10., 20., 30.],
+    ])
+    before = trajectory.array()
+    directions, _, _ = pca_directions(trajectory)
+    basis_before = directions.clone()
+    coords = project(trajectory, directions)
+
+    assert coords.shape == (4, 2)
+    assert coords.dtype == torch.float64 and coords.device.type == "cpu"
+    torch.testing.assert_close(coords[-1], torch.zeros(2, dtype=torch.float64))
+    reconstructed = coords @ directions
+    torch.testing.assert_close(reconstructed, torch.tensor([
+        [3., 0., 0.], [0., 2., 0.], [0., 0., 0.], [0., 0., 0.],
+    ], dtype=torch.float64))
+    weights = torch.as_tensor(before, dtype=torch.float64)
+    residual = weights - weights[-1] - reconstructed
+    torch.testing.assert_close(residual @ directions.T, torch.zeros_like(coords))
+    np.testing.assert_array_equal(trajectory.array(), before)
+    torch.testing.assert_close(directions, basis_before)
+
+
+def test_project_rotated_basis_preserves_coordinate_units():
+    basis = torch.tensor([[1., 2., 2.], [2., 1., -2.]], dtype=torch.float64) / 3
+    expected = torch.tensor([[6., -3.], [-3., 6.], [0., 0.]], dtype=torch.float64)
+    trajectory = trajectory_from_rows(expected @ basis + torch.tensor([10., 20., 30.]))
+    torch.testing.assert_close(project(trajectory, basis), expected)
+    torch.testing.assert_close(project(trajectory, basis[:1].float()), expected[:, :1])
+
+
+def test_project_stationary_trajectory():
+    trajectory = trajectory_from_rows([[2., 3.]])
+    basis, _, _ = pca_directions(trajectory, k=1)
+    torch.testing.assert_close(project(trajectory, basis), torch.zeros((1, 1), dtype=torch.float64))
+
+
+@pytest.mark.parametrize("rows", [[], [[]]])
+def test_project_rejects_empty_or_parameterless_trajectory(rows):
+    with pytest.raises(ValueError, match="snapshot with parameters"):
+        project(trajectory_from_rows(rows), torch.eye(2))
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_project_rejects_nonfinite_parameters(value):
+    with pytest.raises(ValueError, match="parameters must be finite"):
+        project(trajectory_from_rows([[value, 1.]]), torch.eye(2))
+
+
+@pytest.mark.parametrize("basis, message", [
+    (torch.ones(2), "shape"),
+    (torch.ones(1, 3), "shape"),
+    (torch.empty(0, 2), "shape"),
+    (torch.ones(3, 2), "shape"),
+    (torch.eye(2, dtype=torch.complex64), "real"),
+    (torch.tensor([[float("nan"), 0.]]), "finite"),
+    (torch.tensor([[float("inf"), 0.]]), "finite"),
+    (torch.tensor([[2., 0.]]), "orthonormal"),
+    (torch.zeros(1, 2), "orthonormal"),
+    (torch.tensor([[1., 0.], [1., 0.]]), "orthonormal"),
+])
+def test_project_rejects_invalid_directions(basis, message):
+    with pytest.raises(ValueError, match=message):
+        project(trajectory_from_rows([[1., 2.]]), basis)

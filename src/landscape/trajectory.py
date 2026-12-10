@@ -98,3 +98,32 @@ def pca_directions(
     pivots = directions.abs().argmax(dim=1, keepdim=True)
     directions *= directions.gather(1, pivots).sign()
     return directions, singular_values[:k], ratios[:k]
+
+
+def project(trajectory: Trajectory, directions: torch.Tensor) -> torch.Tensor:
+    """Return CPU float64 coordinates (steps, k), centred on the final snapshot.
+
+    Directions are orthonormal rows (k, n_weights), as returned by
+    pca_directions. Each has unit flat norm, so coordinates are weight-space
+    distances in the same units as plane_slice's alpha and beta when using
+    these directions unchanged. Coordinates @ directions reconstructs the
+    in-plane part of each delta from the final snapshot.
+    """
+    weights = torch.as_tensor(trajectory.array(), dtype=torch.float64)
+    if weights.shape[0] == 0 or weights.shape[1] == 0:
+        raise ValueError("projection requires at least one snapshot with parameters")
+    if not torch.isfinite(weights).all():
+        raise ValueError("trajectory parameters must be finite")
+    basis = torch.as_tensor(directions)
+    if basis.is_complex():
+        raise ValueError("directions must be real")
+    if (basis.ndim != 2 or not 1 <= basis.shape[0] <= weights.shape[1]
+            or basis.shape[1] != weights.shape[1]):
+        raise ValueError("directions must have shape (k, n_weights), with 1 <= k <= n_weights")
+    basis = basis.detach().to(device="cpu", dtype=torch.float64)
+    if not torch.isfinite(basis).all():
+        raise ValueError("directions must be finite")
+    if not torch.allclose(basis @ basis.T, torch.eye(len(basis), dtype=torch.float64),
+                          rtol=1e-6, atol=1e-6):
+        raise ValueError("directions must be orthonormal with unit flat norm")
+    return (weights - weights[-1]) @ basis.T
