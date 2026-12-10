@@ -13,6 +13,7 @@ from ._progress import Progress, progress_callback
 from .directions import check_direction
 from .evaluate import Evaluator, LossFn, flatten
 from .interpolate import _checkpoint_weights
+from .trajectory import Trajectory, pca_directions, project
 
 
 def auto_chunk(model: nn.Module, batches, budget_mb: float = 256) -> int:
@@ -76,6 +77,57 @@ class Surface:
     betas: np.ndarray  # y axis, length ny
     losses: np.ndarray  # shape (ny, nx), losses[j, i] at (alphas[i], betas[j])
     metric: np.ndarray | None = None  # same shape as losses
+
+
+def pca_plane(
+    model: nn.Module,
+    loss_fn: LossFn,
+    loader,
+    trajectory: Trajectory,
+    margin: float = 0.15,
+    steps: int = 41,
+) -> Surface:
+    """Slice along the first two PCs, with the final snapshot as the origin.
+
+    Axes bound the projected path, adding `margin` times each axis width on
+    both sides. A zero-width axis uses a unit-wide interval before padding.
+    Directions have unit flat norm, so axes measure weight-space distance.
+    Requires at least two snapshots and two parameters. Buffers stay as in
+    `model`; its parameters and mode flags are preserved.
+    """
+    if isinstance(margin, bool) or not math.isfinite(margin) or margin < 0:
+        raise ValueError("margin must be nonnegative and finite")
+    if isinstance(steps, bool) or not isinstance(steps, int) or steps < 2:
+        raise ValueError("steps must be an integer at least 2")
+    directions, _, _ = pca_directions(trajectory)
+    params = list(model.named_parameters())
+    if directions.shape[1] != sum(p.numel() for _, p in params):
+        raise ValueError("trajectory parameter count does not match model")
+    if any(p.is_complex() for _, p in params):
+        raise ValueError("PCA plane requires real model parameters")
+    coords = project(trajectory, directions)
+    spans = []
+    for axis in coords.T:
+        low, high = axis.min().item(), axis.max().item()
+        if low == high:
+            low, high = low - 0.5, high + 0.5
+        padding = margin * (high - low)
+        span = (low - padding, high + padding)
+        if not all(math.isfinite(value) for value in span):
+            raise ValueError("margin produces nonfinite axis bounds")
+        spans.append(span)
+
+    final = torch.as_tensor(trajectory.array()[-1])
+    center, dx, dy = {}, [], []
+    offset = 0
+    for name, param in params:
+        section = slice(offset, offset + param.numel())
+        center[name] = final[section].reshape(param.shape).to(param)
+        dx.append(directions[0, section].reshape(param.shape).to(param))
+        dy.append(directions[1, section].reshape(param.shape).to(param))
+        offset += param.numel()
+    return plane_slice(model, loss_fn, loader, dx, dy, xspan=spans[0],
+                       yspan=spans[1], steps=steps, center=center)
 
 
 def plane_slice(
