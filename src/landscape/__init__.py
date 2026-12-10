@@ -5,7 +5,7 @@ from .directions import (
 from .evaluate import Evaluator, accuracy, subsample
 from .grid import Surface, auto_chunk, pca_plane, plane_slice
 from .interpolate import Curve, along_direction, along_random_directions, between_checkpoints
-from .plots import plot_curve, plot_curve_band, plot_surface
+from .plots import plot_curve, plot_curve_band, plot_surface, plot_trajectory
 from .radial import RadialProfile, radial_profile
 from .trajectory import Trajectory, pca_directions, project
 
@@ -32,6 +32,7 @@ __all__ = [
     "plot_curve",
     "plot_curve_band",
     "plot_surface",
+    "plot_trajectory",
     "project",
     "random_direction",
     "radial_profile",

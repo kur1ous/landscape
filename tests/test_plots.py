@@ -3,7 +3,9 @@ import numpy as np
 import pytest
 from matplotlib.colors import to_rgba
 
-from landscape import Curve, Surface, plot_curve, plot_curve_band, plot_surface, style
+from landscape import (
+    Curve, Surface, plot_curve, plot_curve_band, plot_surface, plot_trajectory, style,
+)
 
 
 @pytest.mark.parametrize("descending", [False, True])
@@ -232,3 +234,73 @@ def test_single_curve_band_matches_plain_curve(logy):
 def test_curve_band_rejects_incompatible_inputs(curves, message):
     with pytest.raises(ValueError, match=message):
         plot_curve_band(curves)
+
+
+@pytest.mark.parametrize("explained, labels", [
+    (None, ("PC1", "PC2")),
+    ([0.634, 0.286], ("PC1 (63%)", "PC2 (29%)")),
+])
+def test_trajectory_overlays_surface(explained, labels):
+    coords = np.array([[-0.8, 0.6], [-0.4, -0.2], [0.0, 0.0]])
+    grid = np.linspace(-1, 1, 5)
+    surface = Surface(grid, grid, grid[:, None] ** 2 + grid[None, :] ** 2)
+    ax = plot_surface(surface)
+    try:
+        original_limits = (ax.get_xlim(), ax.get_ylim())
+        origin, = ax.lines
+        assert plot_trajectory(coords, ax, explained) is ax
+        assert ax.figure.axes == [ax]
+        assert (ax.get_xlabel(), ax.get_ylabel()) == labels
+        assert (ax.get_xlim(), ax.get_ylim()) == original_limits
+        path, start, end = ax.lines[1:]
+        np.testing.assert_array_equal(path.get_xydata(), coords)
+        np.testing.assert_array_equal(start.get_xydata(), coords[:1])
+        np.testing.assert_array_equal(end.get_xydata(), coords[-1:])
+        assert path.get_color() == style.INK
+        assert path.get_linestyle() == "-"
+        assert path.get_marker() == "o"
+        assert path.get_linewidth() < style.RC["lines.linewidth"]
+        assert path.get_markersize() < start.get_markersize()
+        assert start.get_markerfacecolor() == style.PAPER
+        assert start.get_markeredgecolor() == style.INK
+        assert end.get_markerfacecolor() == style.ACCENT
+        assert origin.get_zorder() < path.get_zorder() < start.get_zorder() < end.get_zorder()
+        ax.figure.canvas.draw()
+    finally:
+        plt.close(ax.figure)
+
+
+def test_trajectory_accepts_single_snapshot_and_pca_tensors():
+    import torch
+
+    fig, ax = plt.subplots()
+    try:
+        plot_trajectory(torch.zeros((1, 2)), ax, torch.tensor([0.0, 0.0]))
+        assert ax.get_xlabel() == "PC1 (0%)"
+        assert ax.get_ylabel() == "PC2 (0%)"
+        for line in ax.lines:
+            np.testing.assert_array_equal(line.get_xydata(), [[0.0, 0.0]])
+        fig.canvas.draw()
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize("coords, explained, message", [
+    ([], None, "shape"),
+    ([[1, 2, 3]], None, "shape"),
+    ([[np.nan, 0]], None, "finite real"),
+    ([[1j, 0]], None, "finite real"),
+    ([[0, 0]], [0.5], "two finite ratios"),
+    ([[0, 0]], [np.inf, 0], "two finite ratios"),
+    ([[0, 0]], [-0.1, 0.5], "two finite ratios"),
+    ([[0, 0]], [0.5, 1.1], "two finite ratios"),
+])
+def test_trajectory_rejects_invalid_inputs_before_drawing(coords, explained, message):
+    fig, ax = plt.subplots()
+    try:
+        with pytest.raises(ValueError, match=message):
+            plot_trajectory(coords, ax, explained)
+        assert not ax.lines
+        assert ax.get_xlabel() == ax.get_ylabel() == ""
+    finally:
+        plt.close(fig)

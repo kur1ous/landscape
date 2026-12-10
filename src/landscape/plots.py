@@ -150,3 +150,34 @@ def plot_surface(surface, levels=10, vmax=None, ax=None):
             ax.spines[side].set_visible(True)
             ax.spines[side].set_linewidth(0.7)
     return ax
+
+
+def plot_trajectory(coords, ax, explained=None):
+    """Overlay (steps, 2) projected coordinates on an Axes and return it.
+
+    Optional explained ratios in [0, 1] label the two principal components.
+    The hollow marker is the first snapshot; the accent marks the final one.
+    """
+    coords = np.asarray(coords)
+    if coords.ndim != 2 or coords.shape[1] != 2 or len(coords) == 0:
+        raise ValueError("coords must have nonempty shape (steps, 2)")
+    if coords.dtype.kind not in "iuf" or not np.isfinite(coords).all():
+        raise ValueError("coords must contain finite real numbers")
+    labels = ["PC1", "PC2"]
+    if explained is not None:
+        explained = np.asarray(explained)
+        if (explained.shape != (2,) or explained.dtype.kind not in "iuf"
+                or not np.isfinite(explained).all()
+                or np.any((explained < 0) | (explained > 1))):
+            raise ValueError("explained must contain two finite ratios in [0, 1]")
+        labels = [f"{label} ({ratio:.0%})" for label, ratio in zip(labels, explained)]
+    with style.context():
+        ax.plot(coords[:, 0], coords[:, 1], "-o", color=style.INK,
+                lw=1.0, ms=2.5, zorder=5)
+        ax.plot(*coords[0], "o", ms=6, mfc=style.PAPER,
+                mec=style.INK, mew=1.0, zorder=6)
+        ax.plot(*coords[-1], "o", ms=5, mfc=style.ACCENT,
+                mec=style.PAPER, mew=1.0, zorder=7)
+        ax.set_xlabel(labels[0])
+        ax.set_ylabel(labels[1])
+    return ax
