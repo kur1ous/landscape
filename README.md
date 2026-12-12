@@ -41,6 +41,10 @@ For loss increases at relative filter radii, use
 Its `.mean` and `.std` arrays summarize increases over the same sampled directions
 at each radius; `.std` is the population standard deviation (zero for one direction).
 
+`python examples/spirals_trajectory.py` records full-batch SGD every 5 steps and writes `outputs/spirals_trajectory.png`.
+The hollow marker is initialization; vermilion is step 800. Contours show loss in the PCA plane, not the original path's losses; percentages measure final-centred energy.
+![SGD trajectory projected onto a two-spirals PCA loss plane](docs/spirals_trajectory.png)
+
 ## Notes
 
 - A direction has, in every filter, the norm of the matching weight filter, so
