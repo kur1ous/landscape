@@ -1,4 +1,5 @@
 from . import style
+from .curvature import hvp
 from .directions import (
     check_direction, direction_between, normalize_direction, orthogonalize, random_direction,
 )
@@ -24,6 +25,7 @@ __all__ = [
     "between_checkpoints",
     "check_direction",
     "direction_between",
+    "hvp",
     "normalize_direction",
     "orthogonalize",
     "pca_directions",
